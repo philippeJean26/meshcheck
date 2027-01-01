@@ -27,6 +27,9 @@
     return { find, join };
   }
 
+  // Break equal-length ties by position, since IDs depend on encounter order.
+  const comparePosition = (p, q) => p[0] - q[0] || p[1] - q[1] || p[2] - q[2];
+
   function analyze(mesh, unit) {
     if (!units.includes(unit)) throw new Error('Unsupported unit label');
     const vertices = [], faces = [], edges = new Map(), seen = new Map();
@@ -53,10 +56,15 @@
     let area = 0;
     for (const [i, source] of mesh.faces.entries()) {
       const ids = source.map(weld);
-      const [a, b, c] = points(ids);
+      // Use a temporary array for measurements only. The original IDs retain winding.
+      const [a, b, c] = points(ids).sort(comparePosition);
       const ab = sub(b, a), ac = sub(c, a), bc = sub(c, b);
-      const twiceArea = Math.hypot(...cross(ab, ac));
-      const longestSquared = Math.max(dot(ab, ab), dot(ac, ac), dot(bc, bc));
+      const ab2 = dot(ab, ab), ac2 = dot(ac, ac), bc2 = dot(bc, bc);
+      const longestSquared = Math.max(ab2, ac2, bc2);
+      // Cross the two shorter edges to limit cancellation on thin triangles.
+      const normal = longestSquared === ab2 ? cross(ac, bc) :
+        longestSquared === ac2 ? cross(ab, bc) : cross(ab, ac);
+      const twiceArea = Math.hypot(...normal);
       if (twiceArea <= tolerance * longestSquared) {
         degenerate.push(i + 1);
         continue;

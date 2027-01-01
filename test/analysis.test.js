@@ -50,6 +50,34 @@ test('relative degeneracy threshold at different scales', () => {
   }
 });
 
+test('cycling a thin face preserves the closed block and reversing it still flags winding', () => {
+  const block = fixture('thin-face.obj').toString();
+  // Twice the area is about 2.00006e-8, just above 1e-12 * 20000.
+  for (const order of ['1 3 2', '3 2 1', '2 1 3']) {
+    const r = check(block.replace('f 1 3 2', 'f ' + order));
+    assert.equal(r.issues.degenerateTriangles, 0, order);
+    assert.equal(r.issues.boundaryEdges, 0);
+    assert.equal(r.analyzedTriangles, 14);
+    assert.equal(r.surfaceArea, 28000);
+    assert.ok(r.watertight);
+  }
+  const reversed = check(block.replace('f 1 3 2', 'f 2 3 1'));
+  assert.equal(reversed.issues.windingConflicts, 3);
+  assert.equal(reversed.issues.degenerateTriangles, 0);
+  assert.equal(reversed.watertight, false);
+});
+
+test('all six corner orders agree below, on and above the relative area threshold', () => {
+  for (const h of [9.99e-13, 1e-12, 1.001e-12]) {
+    const points = 'v 0 0 0\nv 1 0 0\nv 0.5 ' + h + ' 0\n';
+    for (const order of ['1 2 3', '2 3 1', '3 1 2', '1 3 2', '3 2 1', '2 1 3']) {
+      const r = check(points + 'f ' + order);
+      assert.equal(r.issues.degenerateTriangles, h <= 1e-12 ? 1 : 0);
+      assert.equal(r.surfaceArea, h <= 1e-12 ? 0 : h / 2);
+    }
+  }
+});
+
 test('three faces on one edge are a single non-manifold component', () => {
   const r = check(fixture('fold.obj'));
   assert.deepEqual([r.components, r.issues.nonManifoldEdges, r.issues.boundaryEdges], [1, 1, 6]);
